@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deteksi TBC Rontgen Dada — UNAIR | FTMM | TRKB</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+
+<body>
+  <!-- Header 3 Logo: Kiri UNAIR, Tengah FTMM, Kanan TRKB -->
+  <header class="site-header">
+    <div class="container header-grid">
+      <div class="logo-slot logo-left">
+        <img src="{{ url_for('static', filename='logos/unair.png') }}" alt="Logo Universitas Airlangga"
+          class="logo-img logo-unair" />
+      </div>
+
+      <div class="logo-slot logo-center">
+        <img src="{{ url_for('static', filename='logos/ftmm.png') }}"
+          alt="Logo Fakultas Teknologi Maju dan Multidisiplin" class="logo-img logo-ftmm" />
+      </div>
+
+      <div class="logo-slot logo-right">
+        <img src="{{ url_for('static', filename='logos/trkb.jpg') }}"
+          alt="Logo HIMA Teknik Robotika dan Kecerdasan Buatan" class="logo-img logo-trkb" />
+      </div>
+    </div>
+
+    <div class="title-band">
+      <div class="container title-band-inner">
+        <div>
+          <span class="badge-program">Computer Vision • UNAIR • FTMM • TRKB</span>
+          <h1>Sistem Deteksi Tuberkulosis (TBC) pada Citra Rontgen Dada</h1>
+          <p class="subtitle">
+            Pipeline: Preprocessing (CLAHE) &rarr; Segmentasi Paru (Otsu + Morfologi) &rarr;
+            Ekstraksi Tekstur GLCM (12 Fitur) &rarr; Klasifikasi SVM
+          </p>
+        </div>
+        <div class="model-pill" id="modelStatusPill">
+          <span class="status-dot" id="modelStatusDot"></span>
+          <span id="modelStatusText">Memeriksa status model...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Grid Utama: Kiri Input Rontgen, Kanan Ringkasan Output -->
+    <section class="workspace-grid">
+      <!-- Panel Input -->
+      <div class="card input-card">
+        <div class="card-title-row">
+          <h2>1. Input Citra Rontgen Dada</h2>
+          <button type="button" class="btn btn-ghost btn-xs hidden" id="resetBtn">Reset</button>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Unggah citra rontgen dada">
+          <input type="file" id="xrayInput" accept="image/png,image/jpeg,image/bmp,image/webp" hidden />
+          <div class="dropzone-empty" id="dropzoneEmpty">
+            <div class="upload-icon" aria-hidden="true">&#128247;</div>
+            <p class="drop-title">Tarik &amp; letakkan gambar rontgen di sini</p>
+            <p class="muted">atau klik untuk memilih file (PNG, JPG, JPEG, BMP, WEBP)</p>
+          </div>
+          <div class="preview-wrapper hidden" id="previewWrapper">
+            <img id="previewImage" alt="Preview citra rontgen yang diunggah" />
+            <div class="preview-caption" id="previewFileName"></div>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary btn-lg" id="analyzeBtn" disabled>
+            Deteksi TBC
+          </button>
+        </div>
+
+        <div class="alert hidden" id="predictAlert"></div>
+
+        <div class="info-note">
+          <strong>Info Dataset &amp; Evaluasi Notebook:</strong>
+          Dilatih pada TB Chest X-ray Database (700 Normal + 700 TBC), akurasi uji 92,86%,
+          precision 92,25%, recall 93,57%, F1-score 92,91%.
+        </div>
+      </div>
+
+      <!-- Panel Output Diagnosis -->
+      <div class="card output-card">
+        <h2>2. Hasil Deteksi</h2>
+
+        <div class="empty-state" id="outputEmptyState">
+          <div class="empty-badge">Menunggu Input Citra</div>
+          <p class="muted">
+            Unggah foto rontgen dada di sebelah kiri lalu tekan <strong>Deteksi TBC</strong>
+            untuk melihat hasil klasifikasi (TBC / Tidak TBC), segmentasi paru, dan 12 fitur GLCM.
+          </p>
+        </div>
+
+        <div class="loading-state hidden" id="outputLoading">
+          <div class="spinner"></div>
+          <p>Memproses CLAHE, segmentasi paru Otsu, ekstraksi GLCM, dan klasifikasi SVM...</p>
+        </div>
+
+        <div class="result-content hidden" id="resultContent">
+          <!-- Diagnosis Banner -->
+          <div class="diagnosis-banner" id="diagnosisBanner">
+            <div class="diagnosis-main">
+              <span class="diagnosis-kicker">Hasil Klasifikasi SVM</span>
+              <div class="diagnosis-label" id="diagnosisLabel">-</div>
+              <p class="diagnosis-desc" id="diagnosisDesc"></p>
+            </div>
+            <div class="confidence-box">
+              <span class="confidence-kicker">Keyakinan Model</span>
+              <div class="confidence-value" id="confidenceValue">-</div>
+              <span class="decision-score" id="decisionScore">Skor SVM: -</span>
+            </div>
+          </div>
+
+          <!-- Bar Probabilitas -->
+          <div class="prob-section" id="probSection">
+            <div class="prob-row">
+              <div class="prob-label-row">
+                <span>Tidak TBC (Normal)</span>
+                <strong id="probNormalText">0%</strong>
+              </div>
+              <div class="prob-track">
+                <div class="prob-fill prob-normal" id="probNormalBar" style="width: 0%"></div>
+              </div>
+            </div>
+            <div class="prob-row">
+              <div class="prob-label-row">
+                <span>Terindikasi TBC</span>
+                <strong id="probTbText">0%</strong>
+              </div>
+              <div class="prob-track">
+                <div class="prob-fill prob-tb" id="probTbBar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status Segmentasi -->
+          <div class="seg-summary">
+            <div class="seg-item">
+              <span class="seg-kicker">Status Segmentasi Paru</span>
+              <strong id="segStatusText">-</strong>
+            </div>
+            <div class="seg-item">
+              <span class="seg-kicker">Luas ROI Paru</span>
+              <strong id="lungAreaText">-</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visualisasi Tahapan Pipeline -->
+    <section class="card hidden" id="visualsSection">
+      <h2>3. Visualisasi Tahapan Pengolahan Citra</h2>
+      <div class="visuals-grid">
+        <figure class="visual-item">
+          <img id="imgOriginal" alt="Citra resize 256x256" />
+          <figcaption>1. Input Grayscale (256&times;256)</figcaption>
+        </figure>
+        <figure class="visual-item">
+          <img id="imgClahe" alt="Citra hasil CLAHE" />
+          <figcaption>2. Peningkatan Kontras (CLAHE)</figcaption>
+        </figure>
+        <figure class="visual-item">
+          <img id="imgMask" alt="Mask segmentasi paru" />
+          <figcaption>3. Mask Paru (Otsu + Morfologi)</figcaption>
+        </figure>
+        <figure class="visual-item">
+          <img id="imgOverlay" alt="Overlay ROI paru" />
+          <figcaption>4. Overlay ROI Paru untuk GLCM</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Tabel 12 Fitur GLCM -->
+    <section class="card hidden" id="glcmSection">
+      <div class="card-title-row">
+        <h2>4. Nilai 12 Fitur Tekstur GLCM (Rata-rata 4 Arah: 0&deg;, 45&deg;, 90&deg;, 135&deg;)</h2>
+        <span class="muted">32 Gray Levels • Jarak d = 1, 2, 3</span>
+      </div>
+      <div class="table-wrap">
+        <table class="glcm-table">
+          <thead>
+            <tr>
+              <th>Properti Tekstur</th>
+              <th>Jarak d = 1</th>
+              <th>Jarak d = 2</th>
+              <th>Jarak d = 3</th>
+            </tr>
+          </thead>
+          <tbody id="glcmTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>Deteksi Tuberkulosis (GLCM + SVM)</strong> &mdash; Teknik Robotika dan Kecerdasan Buatan (TRKB),
+        Fakultas Teknologi Maju dan Multidisiplin, Universitas Airlangga.
+      </p>
+      <p class="disclaimer">
+        Catatan: Aplikasi ini ditujukan untuk keperluan akademik/riset dan tidak menggantikan diagnosis medis
+        profesional.
+      </p>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+
+</html>
